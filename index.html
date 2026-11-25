@@ -1,0 +1,727 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>영상 빈틈 찾기 | 공공기관 영상 자막·화면해설 점검 도구</title>
+<meta name="description" content="공공기관과 관공서 영상의 자막과 화면해설이 접근성 기준에 맞게 제공되었는지 점검하고, 빠진 구간을 시간 단위로 알려 주는 웹 서비스입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light;
+    --paper: #F3F5F8;
+    --surface: #FFFFFF;
+    --ink: #17202D;
+    --ink-soft: #3E4A5B;
+    --line: #C5CEDA;
+    --caption: #FFD400;
+    --caption-deep: #8A6D00;
+    --blue: #1D4ED8;
+    --blue-dark: #1E3A8A;
+    --frame: #1C2633;
+    --ok: #2F6B4F;
+
+    --font: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    --step--1: 0.9375rem;
+    --step-0: 1.0625rem;
+    --step-1: 1.3125rem;
+    --step-2: 1.75rem;
+    --step-3: 2.375rem;
+    --step-4: clamp(2.25rem, 1.4rem + 3.6vw, 3.75rem);
+    --wrap: 72rem;
+    --gutter: clamp(1rem, 4vw, 2.5rem);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: var(--step-0);
+    line-height: 1.75;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
+  h1, h2, h3 { line-height: 1.3; margin: 0; font-weight: 700; letter-spacing: -0.02em; }
+  p { margin: 0; }
+  a { color: var(--blue); text-underline-offset: 0.2em; }
+  a:hover { color: var(--blue-dark); }
+
+  :focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 3px;
+    box-shadow: 0 0 0 6px var(--caption);
+    border-radius: 2px;
+  }
+
+  .skip {
+    position: absolute; left: 1rem; top: -4rem;
+    background: var(--ink); color: #fff; padding: 0.75rem 1.25rem;
+    font-weight: 600; z-index: 100; text-decoration: none;
+  }
+  .skip:focus { top: 1rem; color: #fff; }
+
+  .wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 var(--gutter); }
+
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+  }
+
+  /* ---------- Header ---------- */
+  .site-header { background: var(--surface); border-bottom: 1px solid var(--line); }
+  .site-header .wrap {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 1rem; min-height: 4.25rem; flex-wrap: wrap;
+  }
+  .brand {
+    display: inline-flex; align-items: center; gap: 0.6rem;
+    font-weight: 700; font-size: var(--step-1); color: var(--ink); text-decoration: none;
+  }
+  .brand-mark { width: 2rem; height: 1.25rem; flex: none; }
+  .site-nav ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 0.25rem 1.5rem; flex-wrap: wrap; }
+  .site-nav a { color: var(--ink); text-decoration: none; font-weight: 500; font-size: var(--step--1); padding: 0.5rem 0; }
+  .site-nav a:hover { text-decoration: underline; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: 3rem; padding: 0.7rem 1.4rem;
+    font: inherit; font-weight: 600; text-decoration: none;
+    border-radius: 6px; border: 2px solid transparent; cursor: pointer;
+  }
+  .btn-primary { background: var(--blue); color: #fff; }
+  .btn-primary:hover { background: var(--blue-dark); color: #fff; }
+  .btn-secondary { background: transparent; color: var(--ink); border-color: var(--ink); }
+  .btn-secondary:hover { background: var(--ink); color: #fff; }
+  .btn-small { min-height: 2.5rem; padding: 0.4rem 1rem; font-size: var(--step--1); }
+
+  /* ---------- Hero ---------- */
+  .hero { padding: clamp(3rem, 7vw, 5.5rem) 0 clamp(3rem, 6vw, 5rem); }
+  .hero .wrap {
+    display: grid; gap: clamp(2rem, 5vw, 4rem);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: center;
+  }
+  .hero h1 { font-size: var(--step-4); line-height: 1.22; max-width: 14ch; }
+  .hero-lead { margin-top: 1.5rem; font-size: var(--step-1); line-height: 1.7; color: var(--ink-soft); max-width: 34ch; }
+  .hero-actions { margin-top: 2rem; display: flex; gap: 0.75rem; flex-wrap: wrap; }
+
+  /* Player mock */
+  .player { background: var(--frame); border-radius: 10px; padding: 0.75rem; color: #fff; }
+  .screen {
+    position: relative; aspect-ratio: 16 / 9; border-radius: 4px; overflow: hidden;
+    background:
+      linear-gradient(180deg, #34465C 0%, #26364A 62%, #1E2B3B 62%, #1E2B3B 100%);
+  }
+  .screen-board {
+    position: absolute; left: 8%; top: 12%; width: 50%; height: 44%;
+    background: #EEF2F6; border-radius: 3px; color: var(--ink);
+    padding: 4% 5%; display: flex; flex-direction: column; justify-content: center; gap: 0.3em;
+    font-size: clamp(0.6rem, 1.4vw, 0.95rem); line-height: 1.35;
+  }
+  .screen-board strong { font-size: 1.15em; }
+  .screen-person {
+    position: absolute; right: 12%; bottom: 38%; width: 16%; aspect-ratio: 1 / 1.6;
+  }
+  .screen-person::before {
+    content: ""; position: absolute; left: 28%; top: 0; width: 44%; aspect-ratio: 1;
+    border-radius: 50%; background: #C9D3DE;
+  }
+  .screen-person::after {
+    content: ""; position: absolute; left: 0; bottom: 0; width: 100%; height: 62%;
+    border-radius: 45% 45% 4px 4px; background: #9FB0C3;
+  }
+  .flag {
+    position: absolute; border: 2px dashed var(--caption); border-radius: 3px;
+    pointer-events: none;
+  }
+  .flag span {
+    position: absolute; left: -2px; top: calc(100% + 4px); white-space: nowrap;
+    background: var(--caption); color: var(--ink); font-weight: 600;
+    font-size: clamp(0.6rem, 1.2vw, 0.8rem); padding: 0.1em 0.5em; border-radius: 2px; line-height: 1.5;
+  }
+  .flag-board { left: 6.5%; top: 9.5%; width: 53%; height: 49%; }
+  .caption-line {
+    position: absolute; left: 50%; bottom: 8%; transform: translateX(-50%);
+    background: rgba(0,0,0,0.82); color: #fff; padding: 0.2em 0.7em; border-radius: 2px;
+    font-size: clamp(0.7rem, 1.6vw, 1.05rem); white-space: nowrap; font-weight: 500;
+  }
+
+  .tracks { margin-top: 0.9rem; display: grid; gap: 0.55rem; }
+  .track { display: grid; grid-template-columns: 4.5rem 1fr; align-items: center; gap: 0.75rem; }
+  .track-name { font-size: 0.8125rem; color: #D5DDE7; font-weight: 500; }
+  .track-bar { position: relative; height: 1.5rem; background: #2C3A4C; border-radius: 3px; }
+  .seg { position: absolute; top: 0; bottom: 0; background: #7F93AA; border-radius: 2px; }
+  .seg-quiet {
+    background: repeating-linear-gradient(90deg, #AEBBCB 0 3px, transparent 3px 6px) top / 100% 2px no-repeat,
+                repeating-linear-gradient(90deg, #AEBBCB 0 3px, transparent 3px 6px) bottom / 100% 2px no-repeat,
+                rgba(174, 187, 203, 0.16);
+    border-left: 2px solid #AEBBCB; border-right: 2px solid #AEBBCB;
+  }
+  .gap {
+    position: absolute; top: -3px; bottom: -3px; padding: 0; border: 0; cursor: pointer;
+    border-radius: 3px; min-width: 1.25rem;
+    background: repeating-linear-gradient(135deg, var(--caption) 0 5px, #E2BC00 5px 10px);
+    transform-origin: center; transition: transform 0.15s ease;
+  }
+  .gap:hover { transform: scaleY(1.25); }
+  .gap[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--frame), 0 0 0 4px #fff; }
+  .gap:focus-visible { outline: 3px solid #fff; outline-offset: 2px; box-shadow: none; }
+  .ruler { display: grid; grid-template-columns: 4.5rem 1fr; gap: 0.75rem; }
+  .ruler ol {
+    list-style: none; margin: 0; padding: 0; display: flex; justify-content: space-between;
+    font-size: 0.75rem; color: #AEBBCB; font-variant-numeric: tabular-nums;
+  }
+  .playhead {
+    position: absolute; top: -6px; bottom: -6px; width: 2px; background: #fff; left: 0;
+    pointer-events: none; opacity: 0;
+  }
+  .finding {
+    margin-top: 0.9rem; background: #253244; border-left: 4px solid var(--caption);
+    padding: 0.8rem 1rem; border-radius: 0 4px 4px 0; min-height: 5.6rem;
+    font-size: var(--step--1); line-height: 1.6;
+  }
+  .finding-time { font-weight: 700; color: var(--caption); font-variant-numeric: tabular-nums; margin-right: 0.5rem; }
+  .finding-type { font-weight: 600; }
+  .finding p + p { margin-top: 0.25rem; color: #D5DDE7; }
+
+  /* ---------- Sections ---------- */
+  section { scroll-margin-top: 1rem; }
+  .section { padding: clamp(3.5rem, 8vw, 6rem) 0; }
+  .section-white { background: var(--surface); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .section h2 { font-size: var(--step-3); max-width: 22ch; }
+  .section-intro { margin-top: 1rem; color: var(--ink-soft); max-width: 40rem; font-size: var(--step-1); line-height: 1.7; }
+
+  /* Why */
+  .scenes { margin: 3rem 0 0; padding: 0; list-style: none; display: grid; gap: 2.5rem 3rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .scene h3 { font-size: var(--step-1); margin-top: 0.9rem; }
+  .scene p { margin-top: 0.5rem; color: var(--ink-soft); max-width: 36rem; }
+  .who {
+    display: inline-block; font-size: var(--step--1); font-weight: 600;
+    padding: 0.15rem 0.7rem; border-radius: 999px; border: 1.5px solid var(--ink);
+  }
+
+  /* Checks */
+  .checks { margin-top: 3rem; display: grid; gap: 2rem 4rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .checks h3 {
+    font-size: var(--step-2); padding-bottom: 0.75rem; border-bottom: 3px solid var(--ink);
+    display: flex; align-items: baseline; gap: 0.75rem; flex-wrap: wrap;
+  }
+  .checks h3 small { font-size: var(--step--1); font-weight: 500; color: var(--ink-soft); letter-spacing: 0; }
+  .checks ul { list-style: none; margin: 0; padding: 0; }
+  .checks li { padding: 1.1rem 0; border-bottom: 1px solid var(--line); }
+  .checks li strong { display: block; font-size: var(--step-0); }
+  .checks li span { display: block; color: var(--ink-soft); font-size: var(--step--1); margin-top: 0.2rem; }
+  .checks li.soon strong { color: var(--ink-soft); }
+  .badge {
+    display: inline-block; margin-left: 0.4rem; vertical-align: 0.1em;
+    font-style: normal; font-size: 0.8125rem; font-weight: 600; line-height: 1.5;
+    padding: 0 0.5rem; border-radius: 3px; border: 1px solid var(--ink-soft); color: var(--ink-soft);
+  }
+  .privacy {
+    margin-top: 2.5rem; padding: 1rem 1.25rem; border-left: 4px solid var(--blue);
+    background: var(--paper); max-width: 48rem;
+  }
+  .privacy strong { display: block; }
+  .privacy span { color: var(--ink-soft); font-size: var(--step--1); }
+
+  /* Steps (a real sequence) */
+  .steps { margin: 3rem 0 0; padding: 0; list-style: none; counter-reset: step; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2rem; }
+  .steps li { counter-increment: step; position: relative; padding-top: 3.5rem; }
+  .steps li::before {
+    content: counter(step); position: absolute; top: 0; left: 0;
+    width: 2.5rem; height: 2.5rem; border-radius: 50%;
+    background: var(--ink); color: #fff; font-weight: 700;
+    display: grid; place-items: center;
+  }
+  .steps li:not(:last-child)::after {
+    content: ""; position: absolute; top: 1.25rem; left: 3.25rem; right: -1.25rem; height: 2px; background: var(--line);
+  }
+  .steps h3 { font-size: var(--step-1); }
+  .steps p { margin-top: 0.5rem; color: var(--ink-soft); font-size: var(--step--1); }
+  .formats { margin-top: 0.6rem; font-size: 0.875rem; color: var(--ink-soft); }
+  .formats code { font-family: inherit; font-weight: 600; color: var(--ink); background: var(--paper); padding: 0 0.35em; border-radius: 3px; }
+
+  /* Report sample */
+  .report { margin-top: 3rem; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .report-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;
+    padding: 1.1rem 1.4rem; border-bottom: 1px solid var(--line);
+  }
+  .report-title { font-weight: 700; }
+  .report-meta { color: var(--ink-soft); font-size: var(--step--1); }
+  .summary { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; }
+  .summary li { font-size: 0.875rem; font-weight: 600; padding: 0.2rem 0.75rem; border-radius: 999px; background: var(--paper); }
+  .summary li.warn { background: var(--caption); }
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: var(--step--1); min-width: 46rem; }
+  caption { text-align: left; }
+  th, td { text-align: left; vertical-align: top; padding: 0.9rem 1.4rem; border-bottom: 1px solid var(--line); line-height: 1.6; }
+  thead th { background: var(--paper); font-weight: 600; white-space: nowrap; }
+  tbody tr:last-child td, tbody tr:last-child th { border-bottom: 0; }
+  td.time, th.time { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+  .tag { display: inline-block; font-weight: 600; white-space: nowrap; padding: 0 0.5rem; border-radius: 3px; }
+  .tag-cap { background: #FFF1A6; }
+  .tag-ad { background: #DCE6FF; }
+  .basis { color: var(--ink-soft); white-space: nowrap; }
+
+  /* Standards */
+  .standards { margin-top: 2.5rem; display: grid; gap: 1.5rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .standard { border-top: 3px solid var(--ink); padding-top: 1rem; }
+  .standard h3 { font-size: var(--step-0); }
+  .standard p { margin-top: 0.4rem; color: var(--ink-soft); font-size: var(--step--1); }
+  .note { margin-top: 2rem; font-size: var(--step--1); color: var(--ink-soft); max-width: 44rem; }
+
+  /* Audience */
+  .audience { margin: 2.5rem 0 0; padding: 0; list-style: none; display: grid; gap: 1.25rem 3rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .audience h3 { font-size: var(--step-1); }
+  .audience p { margin-top: 0.4rem; color: var(--ink-soft); font-size: var(--step--1); }
+
+  /* FAQ */
+  .faq { margin-top: 2.5rem; max-width: 48rem; border-top: 1px solid var(--line); }
+  .faq details { border-bottom: 1px solid var(--line); }
+  .faq summary {
+    cursor: pointer; list-style: none; padding: 1.25rem 2.5rem 1.25rem 0; position: relative;
+    font-weight: 600; font-size: var(--step-1); line-height: 1.5;
+  }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::after {
+    content: ""; position: absolute; right: 0.5rem; top: 50%; width: 0.7rem; height: 0.7rem;
+    border-right: 2.5px solid var(--ink); border-bottom: 2.5px solid var(--ink);
+    transform: translateY(-70%) rotate(45deg); transition: transform 0.2s ease;
+  }
+  .faq details[open] summary::after { transform: translateY(-30%) rotate(-135deg); }
+  .faq details p { padding: 0 0 1.4rem; color: var(--ink-soft); max-width: 42rem; }
+
+  /* CTA */
+  .cta { background: var(--ink); color: #fff; padding: clamp(3.5rem, 8vw, 5.5rem) 0; }
+  .cta .wrap { display: flex; justify-content: space-between; align-items: center; gap: 2rem; flex-wrap: wrap; }
+  .cta h2 { font-size: var(--step-3); max-width: 18ch; }
+  .cta p { margin-top: 0.75rem; color: #D5DDE7; max-width: 34rem; }
+  .cta .btn-primary { background: var(--caption); color: var(--ink); }
+  .cta .btn-primary:hover { background: #fff; color: var(--ink); }
+  .cta :focus-visible { outline-color: #fff; }
+
+  .site-footer { background: var(--surface); padding: 2.25rem 0; font-size: var(--step--1); color: var(--ink-soft); }
+  .site-footer .wrap { display: flex; justify-content: space-between; gap: 1rem 2rem; flex-wrap: wrap; }
+  .site-footer ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 0.5rem 1.5rem; flex-wrap: wrap; }
+
+  /* ---------- One orchestrated moment: playhead scans once on load ---------- */
+  @media (prefers-reduced-motion: no-preference) {
+    .js .tracks .gap { opacity: 0; }
+    .js.scanned .tracks .gap { opacity: 1; transition: opacity 0.25s ease, transform 0.15s ease; }
+    .js .playhead.run { animation: scan 2.4s cubic-bezier(.45,.05,.4,1) forwards; }
+    @keyframes scan {
+      0% { left: 0; opacity: 1; }
+      92% { left: 100%; opacity: 1; }
+      100% { left: 100%; opacity: 0; }
+    }
+  }
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 960px) {
+    .hero .wrap { grid-template-columns: 1fr; }
+    .hero h1 { max-width: 16ch; }
+    .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .steps li::after { display: none; }
+    .standards, .audience { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 720px) {
+    .scenes, .checks { grid-template-columns: 1fr; }
+    .site-nav { width: 100%; padding-bottom: 0.75rem; }
+    .header-cta { display: none; }
+    .track { grid-template-columns: 3.75rem 1fr; gap: 0.5rem; }
+    .ruler { grid-template-columns: 3.75rem 1fr; gap: 0.5rem; }
+  }
+  @media (max-width: 480px) {
+    .steps { grid-template-columns: 1fr; }
+    .hero-actions .btn { width: 100%; }
+  }
+
+  @media (forced-colors: active) {
+    .gap { background: Highlight; forced-color-adjust: none; }
+    .seg { background: CanvasText; forced-color-adjust: none; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">본문 바로가기</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="영상 빈틈 찾기 처음으로">
+      <svg class="brand-mark" viewBox="0 0 32 20" aria-hidden="true" focusable="false">
+        <rect x="0" y="6" width="9" height="8" rx="1.5" fill="#17202D"/>
+        <rect x="11" y="4" width="10" height="12" rx="1.5" fill="#FFD400" stroke="#17202D" stroke-width="1.5" stroke-dasharray="2.5 2"/>
+        <rect x="23" y="6" width="9" height="8" rx="1.5" fill="#17202D"/>
+      </svg>
+      영상 빈틈 찾기
+    </a>
+    <nav class="site-nav" aria-label="주 메뉴">
+      <ul>
+        <li><a href="#why">왜 필요한가요</a></li>
+        <li><a href="#checks">점검 항목</a></li>
+        <li><a href="#how">이용 방법</a></li>
+        <li><a href="#standards">점검 기준</a></li>
+        <li><a href="#faq">자주 묻는 질문</a></li>
+      </ul>
+    </nav>
+    <a class="btn btn-primary btn-small header-cta" href="app.html">점검 시작하기</a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="top" aria-labelledby="hero-title">
+    <div class="wrap">
+      <div>
+        <h1 id="hero-title">보이지 않고 들리지 않는 곳, 영상의 빈틈을 찾습니다</h1>
+        <p class="hero-lead">공공기관 영상의 자막과 화면해설이 접근성 기준에 맞게 들어갔는지 점검하고, 빠진 곳을 시간 단위로 알려 드립니다.</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="app.html">영상 점검 시작하기</a>
+          <a class="btn btn-secondary" href="#checks">점검 항목 보기</a>
+        </div>
+      </div>
+
+      <figure class="player" aria-labelledby="demo-caption" style="margin:0">
+        <figcaption id="demo-caption" class="sr-only">점검 예시: 3분 길이 민원 안내 영상에서 찾은 빈틈 4곳과 화면해설을 넣을 수 있는 빈 시간 4곳. 아래 노란 구간을 누르면 내용을 볼 수 있습니다.</figcaption>
+        <div class="screen" aria-hidden="true">
+          <div class="screen-board">
+            <strong>민원 접수 안내</strong>
+            <span>전화 02-000-0000</span>
+            <span>평일 09:00–18:00</span>
+          </div>
+          <div class="screen-person"></div>
+          <div class="flag flag-board"><span>화면해설 없음</span></div>
+          <div class="caption-line">신청 방법은 다음과 같습니다.</div>
+        </div>
+
+        <div class="tracks" id="tracks">
+          <div class="track">
+            <span class="track-name" id="t-cap">자막</span>
+            <div class="track-bar" role="group" aria-labelledby="t-cap">
+              <span class="seg" style="left:2%;width:20%"></span>
+              <span class="seg" style="left:28%;width:25%"></span>
+              <span class="seg" style="left:55%;width:12%"></span>
+              <span class="seg" style="left:70%;width:27%"></span>
+              <button class="gap" type="button" style="left:22.5%;width:5%" data-time="0:42" data-type="자막 누락" data-what="0:42부터 0:51까지 9초 동안 대사가 있지만 자막이 없습니다." data-fix="해당 구간 대사를 자막으로 추가하세요.">
+                <span class="sr-only">0분 42초, 자막 누락</span>
+              </button>
+              <button class="gap" type="button" style="left:66%;width:3.5%" data-time="1:58" data-type="읽기 속도 초과" data-what="1:58 자막 38자가 1.5초 동안만 표시되어 끝까지 읽기 어렵습니다." data-fix="자막을 두 개로 나누거나 표시 시간을 늘리세요.">
+                <span class="sr-only">1분 58초, 읽기 속도 초과</span>
+              </button>
+              <span class="playhead" aria-hidden="true"></span>
+            </div>
+          </div>
+          <div class="track">
+            <span class="track-name" id="t-ad">화면해설</span>
+            <div class="track-bar" role="group" aria-labelledby="t-ad">
+              <span class="seg" style="left:4%;width:9%"></span>
+              <span class="seg" style="left:47%;width:8%"></span>
+              <span class="seg" style="left:88%;width:9%"></span>
+              <button class="gap" type="button" style="left:38%;width:6%" data-time="1:12" data-type="화면 글자 해설 누락" data-what="1:12 화면에 전화번호와 운영 시간이 나오지만 음성으로 읽어 주지 않습니다." data-fix="대사 사이 빈 시간(약 4초)에 전화번호와 운영 시간을 읽어 주세요.">
+                <span class="sr-only">1분 12초, 화면 글자 해설 누락</span>
+              </button>
+              <button class="gap" type="button" style="left:76%;width:5%" data-time="2:20" data-type="화면 글자 해설 누락" data-what="2:20 화면에 신청 기한 '12월 31일까지'가 나오지만 자막과 화면해설 어디에도 없습니다." data-fix="신청 기한을 대사나 화면해설로 읽어 주세요.">
+                <span class="sr-only">2분 20초, 화면 글자 해설 누락</span>
+              </button>
+              <span class="playhead" aria-hidden="true"></span>
+            </div>
+          </div>
+          <div class="track">
+            <span class="track-name" id="t-quiet">대사 없음</span>
+            <div class="track-bar" role="group" aria-labelledby="t-quiet">
+              <span class="seg seg-quiet" style="left:13.5%;width:3%"></span>
+              <span class="seg seg-quiet" style="left:40%;width:2.5%"></span>
+              <span class="seg seg-quiet" style="left:67.5%;width:2.5%"></span>
+              <span class="seg seg-quiet" style="left:97%;width:3%"></span>
+              <span class="sr-only">대사와 해설이 없는 빈 시간 4곳: 0분 24초, 1분 12초, 2분 01초, 2분 55초. 화면해설을 넣을 수 있는 자리입니다.</span>
+              <span class="playhead" aria-hidden="true"></span>
+            </div>
+          </div>
+          <div class="ruler" aria-hidden="true">
+            <span></span>
+            <ol><li>0:00</li><li>1:00</li><li>2:00</li><li>3:00</li></ol>
+          </div>
+        </div>
+
+        <div class="finding" id="finding" aria-live="polite">
+          <p><span class="finding-time">1:12</span><span class="finding-type">화면 글자 해설 누락</span></p>
+          <p>화면에 전화번호와 운영 시간이 나오지만 음성으로 읽어 주지 않습니다. 노란 구간을 눌러 다른 빈틈도 확인해 보세요.</p>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section section-white" id="why" aria-labelledby="why-title">
+    <div class="wrap">
+      <h2 id="why-title">자막과 화면해설이 있어도, 정보가 빠지는 순간이 있습니다</h2>
+      <p class="section-intro">자막 파일이 붙어 있다고 끝이 아닙니다. 소리로만, 화면으로만 전하는 정보가 하나라도 빠지면 시청각장애인은 그 내용을 알 수 없습니다.</p>
+      <ul class="scenes">
+        <li class="scene">
+          <span class="who">시각장애인이 볼 때</span>
+          <h3>화면에만 나온 전화번호는 전해지지 않습니다</h3>
+          <p>신청 기한, 문의처, 주소처럼 화면 글자로만 보여 준 정보는 화면해설이 읽어 주지 않으면 알 길이 없습니다. 장면이 바뀌거나 인물이 새로 등장할 때도 마찬가지입니다.</p>
+        </li>
+        <li class="scene">
+          <span class="who">청각장애인이 볼 때</span>
+          <h3>대사만 옮긴 자막으로는 상황을 알 수 없습니다</h3>
+          <p>누가 말하는지, 경보음이나 박수 같은 소리가 났는지가 자막에 없으면 맥락을 놓칩니다. 자막이 늦게 뜨거나 너무 빨리 지나가도 읽을 수 없습니다.</p>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="checks" aria-labelledby="checks-title">
+    <div class="wrap">
+      <h2 id="checks-title">이런 빈틈을 찾아 드립니다</h2>
+      <p class="section-intro">영상, 자막 파일, 화면해설 대본을 함께 분석해 기준에 맞지 않는 구간을 찾습니다. "준비 중" 항목은 다음 버전에서 제공합니다.</p>
+      <div class="checks">
+        <div>
+          <h3>자막 <small>청각장애인을 위한 점검</small></h3>
+          <ul>
+            <li><strong>자막이 빠진 구간</strong><span>음성은 있는데 자막이 없는 시간을 찾습니다.</span></li>
+            <li><strong>싱크와 읽기 속도</strong><span>자막이 음성보다 늦거나 빠른지, 읽기 어려울 만큼 짧게 지나가는지 검사합니다.</span></li>
+            <li class="soon"><strong>소리 정보 표기 <em class="badge">준비 중</em></strong><span>효과음, 배경음악, 경보음 같은 소리가 [ ]로 표시되었는지 확인합니다.</span></li>
+            <li class="soon"><strong>화자 구분 <em class="badge">준비 중</em></strong><span>여러 사람이 말할 때 누가 말하는지 알 수 있는지 봅니다.</span></li>
+            <li class="soon"><strong>화면 글자와 겹침 <em class="badge">준비 중</em></strong><span>자막이 화면 속 중요한 글자나 수어 통역 화면을 가리는지 확인합니다.</span></li>
+          </ul>
+        </div>
+        <div>
+          <h3>화면해설 <small>시각장애인을 위한 점검</small></h3>
+          <ul>
+            <li><strong>화면 글자 해설</strong><span>전화번호, 날짜, 주소 등 화면에만 나온 정보가 자막이나 화면해설에 들어 있는지 확인합니다.</span></li>
+            <li><strong>해설 넣을 자리</strong><span>대사가 없는 빈 시간을 찾아 해설을 넣을 수 있는 구간과 길이를 알려 줍니다.</span></li>
+            <li class="soon"><strong>장면 전환과 인물 <em class="badge">준비 중</em></strong><span>장소가 바뀌거나 새 인물이 나올 때 설명이 있는지 봅니다.</span></li>
+            <li class="soon"><strong>대사와 겹침 <em class="badge">준비 중</em></strong><span>화면해설이 대사나 중요한 소리를 덮어 들리지 않게 하는지 검사합니다.</span></li>
+            <li class="soon"><strong>행동과 표정 <em class="badge">준비 중</em></strong><span>말없이 보여 주는 시연, 몸짓, 도표 같은 시각 정보가 설명되었는지 확인합니다.</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-white" id="how" aria-labelledby="how-title">
+    <div class="wrap">
+      <h2 id="how-title">네 단계로 점검하고 고칩니다</h2>
+      <ol class="steps">
+        <li>
+          <h3>영상 올리기</h3>
+          <p>영상 파일과 자막 파일을 올리고, 화면해설 대본이 있으면 함께 올립니다.</p>
+          <p class="formats">영상 <code>MP4</code> · 자막 <code>SRT</code> <code>VTT</code> · 대본 <code>TXT</code></p>
+        </li>
+        <li>
+          <h3>자동 분석</h3>
+          <p>말소리 구간과 화면 글자를 분석해 자막·화면해설 대본과 비교합니다.</p>
+        </li>
+        <li>
+          <h3>빈틈 보고서 확인</h3>
+          <p>문제가 있는 구간을 시간 순으로 보여 주고, 어떤 기준에 해당하는지 함께 알려 드립니다.</p>
+        </li>
+        <li>
+          <h3>고치고 다시 점검</h3>
+          <p>권장 수정 내용대로 보완한 뒤 다시 올리면 남은 빈틈만 확인할 수 있습니다.</p>
+        </li>
+      </ol>
+
+      <p class="privacy"><strong>영상은 서버로 전송되지 않습니다.</strong><span>모든 분석은 내 컴퓨터의 브라우저 안에서 이루어지고, 창을 닫으면 영상과 결과가 남지 않습니다. 결과는 보고서로 저장해 두세요.</span></p>
+
+      <div class="report" aria-labelledby="report-title">
+        <div class="report-head">
+          <div>
+            <p class="report-title" id="report-title">빈틈 보고서 예시</p>
+            <p class="report-meta">2026년 민원 신청 안내 영상 (3분 00초)</p>
+          </div>
+          <ul class="summary" aria-label="점검 결과 요약">
+            <li class="warn">빈틈 4곳</li>
+            <li>자막 2</li>
+            <li>화면해설 2</li>
+          </ul>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="빈틈 보고서 예시 표, 좌우로 스크롤할 수 있습니다">
+          <table>
+            <caption class="sr-only">빈틈 보고서 예시: 시간, 구분, 찾은 내용, 권장 수정, 관련 기준</caption>
+            <thead>
+              <tr>
+                <th scope="col" class="time">시간</th>
+                <th scope="col">구분</th>
+                <th scope="col">찾은 내용</th>
+                <th scope="col">권장 수정</th>
+                <th scope="col">관련 기준</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row" class="time">0:42–0:51</th>
+                <td><span class="tag tag-cap">자막</span></td>
+                <td>대사가 있으나 자막이 없음</td>
+                <td>해당 구간 대사 자막 추가</td>
+                <td class="basis">자막 제공</td>
+              </tr>
+              <tr>
+                <th scope="row" class="time">1:12–1:16</th>
+                <td><span class="tag tag-ad">화면해설</span></td>
+                <td>화면의 전화번호·운영 시간을 읽어 주지 않음</td>
+                <td>대사 사이 4초 공백에 정보 해설 삽입</td>
+                <td class="basis">화면해설 제공</td>
+              </tr>
+              <tr>
+                <th scope="row" class="time">1:58</th>
+                <td><span class="tag tag-cap">자막</span></td>
+                <td>자막 38자가 1.5초 동안만 표시되어 읽기 어려움</td>
+                <td>자막을 둘로 나누거나 표시 시간 늘리기</td>
+                <td class="basis">자막 제공</td>
+              </tr>
+              <tr>
+                <th scope="row" class="time">2:20</th>
+                <td><span class="tag tag-ad">화면해설</span></td>
+                <td>화면의 신청 기한이 자막·해설 어디에도 없음</td>
+                <td>신청 기한을 대사나 해설로 읽어 주기</td>
+                <td class="basis">화면해설 제공</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="standards" aria-labelledby="standards-title">
+    <div class="wrap">
+      <h2 id="standards-title">국내외 영상 접근성 기준에 맞춰 점검합니다</h2>
+      <div class="standards">
+        <div class="standard">
+          <h3>장애인차별금지법 제21조</h3>
+          <p>공공기관 등이 제공하는 정보에 장애인이 접근할 수 있도록 자막, 화면해설 등 정당한 편의를 제공할 의무</p>
+        </div>
+        <div class="standard">
+          <h3>한국형 웹 콘텐츠 접근성 지침 2.2</h3>
+          <p>멀티미디어 콘텐츠에 자막, 대본 또는 수어를 제공하도록 한 멀티미디어 대체 수단 항목</p>
+        </div>
+        <div class="standard">
+          <h3>WCAG 2.2</h3>
+          <p>녹화 영상의 자막(1.2.2)과 화면해설(1.2.5) 제공에 관한 국제 웹 접근성 기준</p>
+        </div>
+      </div>
+      <p class="note">점검 결과는 수정·보완을 돕기 위한 참고 자료입니다. 공식 웹 접근성 인증 심사를 대신하지는 않습니다.</p>
+    </div>
+  </section>
+
+  <section class="section section-white" aria-labelledby="audience-title">
+    <div class="wrap">
+      <h2 id="audience-title">이런 분들께 필요합니다</h2>
+      <ul class="audience">
+        <li>
+          <h3>공공기관 홍보·민원 담당자</h3>
+          <p>홈페이지와 유튜브에 올릴 안내 영상을 게시 전에 확인할 수 있습니다.</p>
+        </li>
+        <li>
+          <h3>영상 제작사와 자막·해설 작가</h3>
+          <p>납품 전에 빠진 구간을 찾아 고치고, 검수 시간을 줄일 수 있습니다.</p>
+        </li>
+        <li>
+          <h3>웹 접근성 점검 담당자</h3>
+          <p>점검 보고서를 근거로 보완이 필요한 영상과 구간을 정리할 수 있습니다.</p>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="faq" aria-labelledby="faq-title">
+    <div class="wrap">
+      <h2 id="faq-title">자주 묻는 질문</h2>
+      <div class="faq">
+        <details>
+          <summary>자막 파일이 없어도 점검할 수 있나요?</summary>
+          <p>현재 버전은 SRT 또는 VTT 자막 파일이 필요합니다. 화면에 새겨진 자막(오픈 자막)을 읽어 점검하는 기능은 다음 버전에서 제공할 예정입니다.</p>
+        </details>
+        <details>
+          <summary>화면해설 대본은 꼭 있어야 하나요?</summary>
+          <p>없어도 됩니다. 대본이 없어도 대사가 없는 빈 시간을 찾아 해설을 넣을 수 있는 자리를 알려 드립니다. 대본을 함께 올리면 화면 속 전화번호나 날짜가 해설에 들어 있는지까지 확인합니다.</p>
+        </details>
+        <details>
+          <summary>점검 결과를 보고서로 받을 수 있나요?</summary>
+          <p>네. 보고서를 PDF로 저장하거나, 엑셀에서 열 수 있는 CSV 파일로 내려받을 수 있습니다. 내부 보고나 제작사 수정 요청에 그대로 활용할 수 있습니다.</p>
+        </details>
+        <details>
+          <summary>점검 기준을 바꿀 수 있나요?</summary>
+          <p>네. 자막이 빠졌다고 볼 최소 시간, 읽기 속도 같은 기준값은 기본값이 정해져 있으며, 기관 기준에 맞게 바꿔서 점검할 수 있습니다.</p>
+        </details>
+        <details>
+          <summary>점검 결과로 웹 접근성 인증을 받을 수 있나요?</summary>
+          <p>이 서비스는 인증 기관이 아니므로 인증서를 발급하지 않습니다. 인증 심사 전에 영상의 빈틈을 미리 찾아 보완하는 용도로 사용해 주세요.</p>
+        </details>
+        <details>
+          <summary>올린 영상은 어떻게 관리되나요?</summary>
+          <p>영상과 자막 파일은 서버로 전송되지 않습니다. 모든 분석이 내 컴퓨터의 브라우저 안에서 이루어지므로 공개 전 영상도 안심하고 점검할 수 있습니다. 창을 닫으면 아무것도 남지 않으니 결과는 보고서로 저장해 두세요.</p>
+        </details>
+        <details>
+          <summary>이용 요금이 있나요?</summary>
+          <p>없습니다. 회원 가입 없이 무료로 이용할 수 있습니다.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta" id="start" aria-labelledby="start-title">
+    <div class="wrap">
+      <div>
+        <h2 id="start-title">게시 전에 한 번, 영상의 빈틈을 확인하세요</h2>
+        <p>영상 하나를 올리면 자막과 화면해설에서 빠진 곳을 바로 알려 드립니다.</p>
+      </div>
+      <a class="btn btn-primary" href="app.html">영상 점검 시작하기</a>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>영상 빈틈 찾기 · 공공기관 영상 자막·화면해설 점검 도구</p>
+    <ul>
+      <li><a href="#">이용약관</a></li>
+      <li><a href="#"><strong>개인정보처리방침</strong></a></li>
+      <li><a href="#">접근성 문의</a></li>
+    </ul>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var doc = document.documentElement;
+  doc.classList.add('js');
+
+  var gaps = document.querySelectorAll('.gap');
+  var finding = document.getElementById('finding');
+
+  function show(btn) {
+    gaps.forEach(function (g) { g.setAttribute('aria-pressed', g === btn ? 'true' : 'false'); });
+    finding.innerHTML =
+      '<p><span class="finding-time"></span><span class="finding-type"></span></p><p class="what"></p><p class="fix"></p>';
+    finding.querySelector('.finding-time').textContent = btn.dataset.time;
+    finding.querySelector('.finding-type').textContent = btn.dataset.type;
+    finding.querySelector('.what').textContent = btn.dataset.what;
+    finding.querySelector('.fix').textContent = '권장 수정: ' + btn.dataset.fix;
+  }
+
+  gaps.forEach(function (g) {
+    g.setAttribute('aria-pressed', 'false');
+    g.addEventListener('click', function () { show(g); });
+  });
+
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce) { doc.classList.add('scanned'); return; }
+
+  var heads = document.querySelectorAll('.playhead');
+  requestAnimationFrame(function () {
+    heads.forEach(function (h) { h.classList.add('run'); });
+  });
+  setTimeout(function () { doc.classList.add('scanned'); }, 2300);
+})();
+</script>
+</body>
+</html>
