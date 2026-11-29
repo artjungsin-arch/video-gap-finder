@@ -16,6 +16,9 @@
     ocrInterval: 2,  // 화면 캡처 간격(초)
     ocrOn: true,
     sensitivity: 'normal',
+    maxChars: 40,    // 자막 하나의 최대 글자 수(공백 포함) — 가치봄 가이드라인 40자
+    maxLineChars: 22,// 한 줄 최대 글자 수(공백 포함) — 가이드라인 "20자 내외"
+    maxLines: 2,     // 최대 줄 수 — 가이드라인 2줄
     asrOn: false,    // AI 음성 인식 (실험 기능)
     asrMatchMin: 0.4 // 자막과 들린 말의 일치 비율이 이보다 낮으면 C6
   };
@@ -145,6 +148,60 @@
         what: what + ' "' + c.text.replace(/\n/g, ' ') + '"',
         fix: '자막을 둘로 나누거나 표시 시간을 ' + sec(Math.ceil(need * 10) / 10) + ' 이상으로 늘리세요.',
         basis: BASIS.caption
+      }));
+    });
+    return out;
+  }
+
+  /** 가운데에 가장 가까운 띄어쓰기에서 둘로 나눕니다. 쉼표·마침표 뒤를 먼저 고릅니다. */
+  function splitNearMiddle(text) {
+    var t = text.replace(/\s*\n\s*/g, ' ').trim();
+    var mid = t.length / 2, best = -1, bestScore = Infinity;
+    for (var i = 1; i < t.length - 1; i++) {
+      if (t.charAt(i) !== ' ') continue;
+      var score = Math.abs(i - mid) - (/[,.!?]/.test(t.charAt(i - 1)) ? t.length * 0.15 : 0);
+      if (score < bestScore) { bestScore = score; best = i; }
+    }
+    if (best < 0) return [t];
+    return [t.slice(0, best).trim(), t.slice(best + 1).trim()];
+  }
+
+  /** C8: 자막 길이 — 자막 하나의 글자 수, 한 줄 글자 수, 줄 수 (공백 포함) */
+  function checkLength(cues, opt) {
+    var out = [];
+    cues.forEach(function (c) {
+      var lines = c.text.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+      if (!lines.length) return;
+      var total = lines.join(' ').length;
+      var longest = Math.max.apply(null, lines.map(function (l) { return l.length; }));
+      var tooLong = total > opt.maxChars;
+      var lineLong = longest > opt.maxLineChars;
+      var tooMany = lines.length > opt.maxLines;
+      if (!tooLong && !lineLong && !tooMany) return;
+
+      var problems = [];
+      if (tooLong) problems.push('자막 하나가 ' + total + '자 (기준 ' + opt.maxChars + '자)');
+      if (lineLong) problems.push((lines.length === 1 ? '한 줄로 ' : '가장 긴 줄이 ') + longest + '자 (기준 한 줄 ' + opt.maxLineChars + '자)');
+      if (tooMany) problems.push(lines.length + '줄 (기준 ' + opt.maxLines + '줄)');
+
+      var parts = splitNearMiddle(c.text);
+      var fix;
+      if (tooLong && parts.length === 2) {
+        fix = '자막을 두 개로 나누세요: ① "' + parts[0] + '" ② "' + parts[1] + '"' +
+          (Math.max(parts[0].length, parts[1].length) > opt.maxChars ? ' 나눈 뒤에도 길면 내용을 줄이세요.' : '');
+      } else if (tooMany) {
+        fix = opt.maxLines + '줄 이하가 되도록 자막을 나누거나 줄이세요.';
+      } else if (parts.length === 2) {
+        fix = '두 줄로 나누세요: "' + parts[0] + '" / "' + parts[1] + '"';
+      } else {
+        fix = '자막을 줄이거나 나누세요.';
+      }
+      out.push(finding({
+        rule: 'C8', track: 'caption', start: c.start, end: c.end,
+        severity: '권장', type: '자막 길이 초과',
+        what: fmt1(c.start) + ' 자막이 깁니다: ' + problems.join(', ') + '. "' + lines.join(' / ') + '"',
+        fix: fix,
+        basis: '가치봄 한글자막제작 가이드라인(2025) 자막의 길이 · KWCAG 2.2 자막 제공'
       }));
     });
     return out;
@@ -327,7 +384,8 @@
       ran.push('C1', 'C4', 'A3');
     }
     findings = findings.concat(checkReading(input.cues, opt));
-    ran.push('C5');
+    findings = findings.concat(checkLength(input.cues, opt));
+    ran.push('C5', 'C8');
 
     if (input.asr) {
       addHeardToMissing(findings, input.asr);
@@ -350,5 +408,5 @@
     return { findings: findings, slots: slots, silences: silenceList, ran: ran, options: opt };
   }
 
-  VG.rules = { run: run, DEFAULTS: DEFAULTS, fmt: fmt, fmt1: fmt1, BASIS: BASIS, recall: recall, heardIn: heardIn };
+  VG.rules = { run: run, DEFAULTS: DEFAULTS, fmt: fmt, fmt1: fmt1, BASIS: BASIS, recall: recall, heardIn: heardIn, splitNearMiddle: splitNearMiddle };
 })(window.VG = window.VG || {});

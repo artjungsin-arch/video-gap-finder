@@ -86,8 +86,21 @@
               <span class="unit-input"><input type="number" id="opt-syncMax" min="0.3" max="3" step="0.1"> 초</span>
             </div>
             <div class="setting">
-              <label for="opt-cpsMax">초당 최대 글자 수 (공백 제외)</label>
-              <span class="unit-input"><input type="number" id="opt-cpsMax" min="4" max="30" step="1"> 자</span>
+              <label for="opt-cpsMax">읽기 속도: 초당 최대 글자 수 (공백 제외)</label>
+              <span class="unit-input"><input type="number" id="opt-cpsMax" min="4" max="30" step="1" aria-describedby="hint-cps"> 자</span>
+              <p class="hint" id="hint-cps">자막 글자 수 ÷ 화면에 떠 있는 시간. 예: 24자가 2초 동안 보이면 초당 12자.</p>
+            </div>
+            <div class="setting">
+              <label for="opt-maxChars">자막 하나의 최대 글자 수 (공백 포함)</label>
+              <span class="unit-input"><input type="number" id="opt-maxChars" min="10" max="100" step="1"> 자</span>
+            </div>
+            <div class="setting">
+              <label for="opt-maxLineChars">한 줄 최대 글자 수 (공백 포함)</label>
+              <span class="unit-input"><input type="number" id="opt-maxLineChars" min="10" max="60" step="1"> 자</span>
+            </div>
+            <div class="setting">
+              <label for="opt-maxLines">최대 줄 수</label>
+              <span class="unit-input"><input type="number" id="opt-maxLines" min="1" max="4" step="1"> 줄</span>
             </div>
             <div class="setting">
               <label for="opt-minDur">자막 최소 표시 시간</label>

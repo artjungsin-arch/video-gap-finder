@@ -6,7 +6,7 @@
   var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
   var fmt = function (t) { return VG.rules.fmt(t); };
 
-  var OPTION_KEYS = ['c1Min', 'syncMax', 'cpsMax', 'minDur', 'silenceMin', 'ocrInterval', 'sensitivity', 'ocrOn', 'asrOn'];
+  var OPTION_KEYS = ['c1Min', 'syncMax', 'cpsMax', 'maxChars', 'maxLineChars', 'maxLines', 'minDur', 'silenceMin', 'ocrInterval', 'sensitivity', 'ocrOn', 'asrOn'];
   var STORE_KEY = 'vg-options';
 
   var state = {
@@ -53,6 +53,8 @@
   function loadOptions() {
     var saved = {};
     try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}') || {}; } catch (e) { saved = {}; }
+    // 예전에 저장된 설정에 없는 새 항목은 기본값을 씁니다.
+    Object.keys(saved).forEach(function (k) { if (saved[k] === null || saved[k] === undefined || saved[k] === '') delete saved[k]; });
     setOptionInputs(Object.assign({}, VG.rules.DEFAULTS, saved));
   }
 

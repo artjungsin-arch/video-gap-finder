@@ -29,7 +29,7 @@
   }
 
   var RULE_NAMES = {
-    C1: '자막이 빠진 구간', C4: '자막 싱크', C5: '읽기 속도', C6: '자막 내용 확인(AI)', A1: '화면 글자 해설', A3: '해설 넣을 자리'
+    C1: '자막이 빠진 구간', C4: '자막 싱크', C5: '읽기 속도', C6: '자막 내용 확인(AI)', C8: '자막 길이', A1: '화면 글자 해설', A3: '해설 넣을 자리'
   };
 
   function render(state) {
@@ -57,7 +57,7 @@
       return '<li>' + VG.rules.fmt(sl.start) + '–' + VG.rules.fmt(sl.end) + ' (' + (sl.end - sl.start).toFixed(1) + '초)</li>';
     }).join('');
 
-    var notRun = ['C1', 'C4', 'C5', 'A1', 'A3'].filter(function (c) { return r.ran.indexOf(c) === -1; });
+    var notRun = ['C1', 'C4', 'C5', 'C8', 'A1', 'A3'].filter(function (c) { return r.ran.indexOf(c) === -1; });
 
     return '' +
       '<h1 id="report-title" tabindex="-1">빈틈 보고서</h1>' +
@@ -87,6 +87,7 @@
         '<li>자막 누락: 자막 없이 말소리가 ' + o.c1Min + '초 이상 이어질 때</li>' +
         '<li>자막 싱크: 자막이 말보다 ' + o.syncMax + '초 이상 늦게 나올 때</li>' +
         '<li>읽기 속도: 초당 ' + o.cpsMax + '자(공백 제외) 초과, 또는 표시 시간 ' + o.minDur + '초 미만</li>' +
+        '<li>자막 길이: 자막 하나 ' + o.maxChars + '자, 한 줄 ' + o.maxLineChars + '자, ' + o.maxLines + '줄 초과 (공백 포함, 가치봄 한글자막제작 가이드라인 2025 참고)</li>' +
         '<li>화면 글자 해설: ' + o.ocrInterval + '초 간격으로 화면 글자를 읽어 전화번호·날짜·시간·웹 주소·이메일·금액이 자막과 화면해설 대본에 있는지 확인</li>' +
         '<li>해설 넣을 자리: 대사와 해설이 없는 시간이 ' + o.silenceMin + '초 이상일 때</li>' +
         (r.ran.indexOf('C6') !== -1 ? '<li>자막 내용 확인(AI, 실험): 브라우저 안에서 실행한 AI 음성 인식(Whisper)이 받아 적은 말과 자막의 일치 비율이 ' + Math.round(o.asrMatchMin * 100) + '% 미만일 때. AI 결과는 사람이 확인해야 합니다.</li>' : '') +
