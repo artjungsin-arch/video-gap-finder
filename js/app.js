@@ -6,7 +6,7 @@
   var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
   var fmt = function (t) { return VG.rules.fmt(t); };
 
-  var OPTION_KEYS = ['c1Min', 'syncMax', 'cpsMax', 'minDur', 'silenceMin', 'ocrInterval', 'sensitivity', 'ocrOn'];
+  var OPTION_KEYS = ['c1Min', 'syncMax', 'cpsMax', 'minDur', 'silenceMin', 'ocrInterval', 'sensitivity', 'ocrOn', 'asrOn'];
   var STORE_KEY = 'vg-options';
 
   var state = {
@@ -257,14 +257,15 @@
     if (state.videoUrl) URL.revokeObjectURL(state.videoUrl);
     state.videoUrl = URL.createObjectURL(f.video);
 
-    ['subs', 'audio', 'ocr', 'rules'].forEach(function (s) { stepState(s, '', '대기'); });
+    ['subs', 'audio', 'asr', 'ocr', 'rules'].forEach(function (s) { stepState(s, '', '대기'); });
     $('.ocr-progress').hidden = true;
     $('#progress-file').textContent = f.video.name;
     showView('progress');
     $('#progress-title').focus();
 
-    var speech = null, frames = null;
+    var speech = null, frames = null, raw = null, asr = null;
     var check = function () { if (state.cancelled) throw new Error('cancelled'); };
+    $('.asr-progress').hidden = true;
 
     stepState('subs', 'active', '진행 중');
     getDuration(state.videoUrl).then(function (d) {
@@ -280,12 +281,54 @@
         check();
         var det = VG.audio.detectSpeech(res.samples, d, state.options.sensitivity);
         speech = det.segments;
+        raw = res.raw;
         if (!speech.length) state.notices.push('말소리를 찾지 못했습니다. 소리가 아주 작거나 없는 영상일 수 있습니다. 민감도를 "민감하게"로 바꿔 다시 점검해 보세요.');
         stepState('audio', 'done', '말소리 ' + speech.length + '구간');
       }, function (err) {
         if (err.message === 'cancelled') throw err;
         state.notices.push(err.message + ' 그래서 자막 누락, 싱크, 해설 넣을 자리는 점검하지 못했습니다.');
         stepState('audio', 'skipped', '건너뜀');
+      });
+    }).then(function () {
+      check();
+      // AI 음성 인식 (실험 기능): 켜져 있고 말소리를 찾았을 때만
+      if (!state.options.asrOn) { stepState('asr', 'skipped', '꺼짐'); return; }
+      if (!raw || !speech || !speech.length) {
+        state.notices.push('말소리를 찾지 못해 AI 음성 인식을 하지 않았습니다.');
+        stepState('asr', 'skipped', '건너뜀');
+        return;
+      }
+      stepState('asr', 'active', '모델 준비 중');
+      $('.asr-progress').hidden = false;
+      $('#asr-detail').textContent = 'AI 모델을 준비하는 중입니다. 처음 한 번은 내려받느라 1~2분 걸릴 수 있습니다.';
+      var files = {};
+      var lastAnnounced = 0;
+      return VG.asr.transcribe(raw, speech, state.duration, {
+        isCancelled: function () { return state.cancelled; },
+        onDownload: function (m) {
+          if (!m.total) return;
+          files[m.file] = { loaded: m.loaded, total: m.total };
+          var l = 0, t = 0;
+          Object.keys(files).forEach(function (k) { l += files[k].loaded; t += files[k].total; });
+          var pct = Math.round((l / t) * 100);
+          $('#asr-bar').value = pct;
+          $('#asr-detail').textContent = 'AI 모델 내려받는 중 ' + Math.round(l / 1048576) + 'MB / ' + Math.round(t / 1048576) + 'MB';
+        },
+        onProgress: function (done, total, remain) {
+          var pct = Math.round((done / total) * 100);
+          $('#asr-bar').value = pct;
+          $('#asr-detail').textContent = '말소리 묶음 ' + done + ' / ' + total + (remain > 0 ? ', 약 ' + (remain >= 60 ? Math.ceil(remain / 60) + '분' : remain + '초') + ' 남음' : '');
+          stepState('asr', 'active', pct + '%');
+          if (pct - lastAnnounced >= 25) { lastAnnounced = pct; $('#progress-live').textContent = 'AI 음성 인식 ' + pct + '퍼센트'; }
+        }
+      }).then(function (chunks) {
+        asr = chunks;
+        stepState('asr', 'done', '받아 적기 ' + chunks.length + '줄');
+      }, function (err) {
+        if (err.message === 'cancelled') throw err;
+        if (window.console) console.warn('AI 음성 인식 실패', err);
+        state.notices.push((err.message && err.message.indexOf('AI') === 0 ? err.message : 'AI 음성 인식을 하지 못했습니다.') + ' 그래서 자막 내용 확인(AI)은 하지 못했습니다.');
+        stepState('asr', 'skipped', '건너뜀');
       });
     }).then(function () {
       check();
@@ -327,9 +370,11 @@
         scriptText: script ? script.text : '',
         speech: speech,
         frames: frames,
+        asr: asr,
         options: state.options
       });
       state.speech = speech;
+      state.asr = asr;
       state.checkedAt = new Date();
       if (!state.script) state.notices.push('화면해설 대본이 없어 화면해설 트랙은 비어 있습니다. 화면 글자 정보는 자막과만 비교했습니다.');
       else if (!state.script.timed) state.notices.push('화면해설 대본에 시간이 없어 해설 구간은 표시하지 않고, 화면 글자 비교에만 썼습니다.');
@@ -482,6 +527,7 @@
         '<span class="f-type">' + esc(f.type) + '</span>' +
         '<span class="f-meta"><span class="tag tag-' + f.track + '">' + (f.track === 'caption' ? '자막' : '화면해설') + '</span>' +
         '<span class="sev ' + sevClass(f.severity) + '">' + f.severity + '</span>' +
+        (f.ai ? '<span class="tag tag-ai">AI</span>' : '') +
         '<span class="st ' + stClass(f.status) + '">' + f.status + '</span></span>' +
         '</button></li>';
     }).join('');
@@ -515,9 +561,12 @@
     var statuses = ['미처리', '수정함', '예외 처리'];
     body.innerHTML =
       '<p class="detail-meta"><span class="tag tag-' + f.track + '">' + (f.track === 'caption' ? '자막' : '화면해설') + '</span>' +
-        '<span class="sev ' + sevClass(f.severity) + '">' + f.severity + '</span> <span>점검 규칙 ' + f.rule + '</span></p>' +
+        '<span class="sev ' + sevClass(f.severity) + '">' + f.severity + '</span>' +
+        (f.ai ? ' <span class="tag tag-ai">AI 음성 인식</span>' : '') +
+        ' <span>점검 규칙 ' + f.rule + '</span></p>' +
       '<dl>' +
         '<dt>찾은 내용</dt><dd>' + esc(f.what) + '</dd>' +
+        (f.heard ? '<dt>AI가 들은 말</dt><dd><p class="heard">' + esc(f.heard) + '</p></dd>' : '') +
         '<dt>권장 수정</dt><dd>' + esc(f.fix) + '</dd>' +
         '<dt>관련 기준</dt><dd>' + esc(f.basis) + '</dd>' +
       '</dl>' + ev +

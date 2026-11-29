@@ -11,7 +11,11 @@
     return sorted[idx];
   }
 
-  /** File → 16kHz 모노, 음성 대역(250–3500Hz)만 남긴 Float32Array */
+  /**
+   * File → 16kHz 모노.
+   * samples: 음성 대역(250–3500Hz)만 남긴 소리 (말소리 구간 찾기용)
+   * raw: 거르지 않은 소리 (AI 음성 인식용)
+   */
   function decodeSpeechBand(file) {
     return file.arrayBuffer().then(function (buf) {
       var Ctx = window.AudioContext || window.webkitAudioContext;
@@ -19,15 +23,22 @@
       return ctx.decodeAudioData(buf).then(function (decoded) {
         ctx.close();
         var length = Math.ceil(decoded.duration * RATE);
-        var off = new OfflineAudioContext(1, length, RATE);
-        var src = off.createBufferSource();
-        src.buffer = decoded;
-        var hp = off.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 250;
-        var lp = off.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3500;
-        src.connect(hp); hp.connect(lp); lp.connect(off.destination);
-        src.start();
-        return off.startRendering().then(function (rendered) {
-          return { samples: rendered.getChannelData(0), duration: decoded.duration };
+        var mono = new OfflineAudioContext(1, length, RATE);
+        var src0 = mono.createBufferSource();
+        src0.buffer = decoded;
+        src0.connect(mono.destination);
+        src0.start();
+        return mono.startRendering().then(function (monoBuf) {
+          var off = new OfflineAudioContext(1, length, RATE);
+          var src = off.createBufferSource();
+          src.buffer = monoBuf;
+          var hp = off.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 250;
+          var lp = off.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3500;
+          src.connect(hp); hp.connect(lp); lp.connect(off.destination);
+          src.start();
+          return off.startRendering().then(function (rendered) {
+            return { samples: rendered.getChannelData(0), raw: monoBuf.getChannelData(0), duration: decoded.duration };
+          });
         });
       }, function () {
         ctx.close();
@@ -103,5 +114,5 @@
     return out;
   }
 
-  VG.audio = { decodeSpeechBand: decodeSpeechBand, detectSpeech: detectSpeech, silences: silences, FRAME: FRAME };
+  VG.audio = { decodeSpeechBand: decodeSpeechBand, detectSpeech: detectSpeech, silences: silences, FRAME: FRAME, RATE: RATE };
 })(window.VG = window.VG || {});

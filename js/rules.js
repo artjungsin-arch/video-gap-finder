@@ -15,7 +15,9 @@
     silenceMin: 2,   // 해설 넣을 자리로 볼 최소 빈 시간(초)
     ocrInterval: 2,  // 화면 캡처 간격(초)
     ocrOn: true,
-    sensitivity: 'normal'
+    sensitivity: 'normal',
+    asrOn: false,    // AI 음성 인식 (실험 기능)
+    asrMatchMin: 0.4 // 자막과 들린 말의 일치 비율이 이보다 낮으면 C6
   };
 
   function fmt(t) {
@@ -148,6 +150,69 @@
     return out;
   }
 
+  /* ---------- AI 음성 인식(실험) ---------- */
+
+  /** [a, b]와 겹치는 받아 적기 결과를 이어 붙입니다. */
+  function heardIn(asr, a, b) {
+    return asr.filter(function (c) { return c.start < b && c.end > a; })
+      .map(function (c) { return c.text; }).join(' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function normKo(s) { return (s || '').toLowerCase().replace(/[^0-9a-z가-힣]/g, ''); }
+
+  function bigrams(s) {
+    var out = {};
+    for (var i = 0; i < s.length - 1; i++) out[s.slice(i, i + 2)] = true;
+    return out;
+  }
+
+  /** 자막 글자 2자 묶음 중 들린 말에도 있는 비율 (0~1) */
+  function recall(captionText, heardText) {
+    var c = normKo(captionText), h = normKo(heardText);
+    if (c.length < 2) return 1;
+    var hb = bigrams(h), total = 0, hit = 0;
+    for (var i = 0; i < c.length - 1; i++) { total++; if (hb[c.slice(i, i + 2)]) hit++; }
+    return total ? hit / total : 1;
+  }
+
+  // 소리 정보·화자 표기로 시작하는 자막은 말과 비교하지 않습니다.
+  var SOUND_CUE = /^[\s\-]*[♪♬☎\[\(]/;
+
+  /** C6: 자막 내용이 들린 말과 많이 다른 곳 (AI, 확인 필요) */
+  function checkAccuracy(cues, asr, opt) {
+    var out = [];
+    cues.forEach(function (c) {
+      if (SOUND_CUE.test(c.text) || normKo(c.text).length < 4) return;
+      var heard = heardIn(asr, c.start - 1.5, c.end + 1.5);
+      if (!normKo(heard)) return; // 들린 말이 없으면 판단하지 않음
+      var r = recall(c.text, heard);
+      if (r >= opt.asrMatchMin) return;
+      out.push(finding({
+        rule: 'C6', track: 'caption', start: c.start, end: c.end, ai: true,
+        severity: '확인 필요', type: '자막 내용 불일치 의심 (AI)',
+        what: fmt1(c.start) + ' 자막과 AI가 들은 말이 많이 다릅니다 (일치 ' + Math.round(r * 100) + '%). 자막: "' +
+          c.text.replace(/\n/g, ' ') + '" / 들린 말: "' + heard + '"',
+        fix: '영상을 들어 보고 자막이 말과 다르면 고치세요. AI가 잘못 들었을 수도 있습니다.',
+        heard: heard,
+        basis: BASIS.caption
+      }));
+    });
+    return out;
+  }
+
+  /** C1 빈틈에 들린 말을 붙여, 추가할 자막 초안을 제안합니다. */
+  function addHeardToMissing(findings, asr) {
+    findings.forEach(function (f) {
+      if (f.rule !== 'C1') return;
+      var heard = heardIn(asr, f.start - 0.3, f.end + 0.3);
+      if (!normKo(heard)) return;
+      f.heard = heard;
+      f.ai = true;
+      f.what += ' AI가 들은 말: "' + heard + '"';
+      f.fix = '다음 내용을 자막으로 추가하세요(AI가 받아 적은 초안이므로 들어 보고 고쳐 쓰세요): "' + heard + '"';
+    });
+  }
+
   /** A3: 해설 넣을 자리 (빈틈이 아닌 제안). 이미 화면해설이 있는 빈 시간은 뺍니다. */
   function suggestSlots(silenceList, adCues) {
     return silenceList.filter(function (s) {
@@ -264,9 +329,17 @@
     findings = findings.concat(checkReading(input.cues, opt));
     ran.push('C5');
 
+    if (input.asr) {
+      addHeardToMissing(findings, input.asr);
+      findings = findings.concat(checkAccuracy(input.cues, input.asr, opt));
+      ran.push('C6');
+    }
+
     if (input.frames) {
       var texts = input.cues.map(function (c) { return c.text; });
       if (input.scriptText) texts.push(input.scriptText);
+      // 소리로 전달된 정보(AI가 들은 말)도 전달된 것으로 봅니다.
+      if (input.asr) texts.push(input.asr.map(function (c) { return c.text; }).join('\n'));
       var corpus = VG.entities.buildCorpus(texts);
       findings = findings.concat(checkScreenText(input.frames, corpus, opt.ocrInterval, slots, input.adCues));
       ran.push('A1');
@@ -277,5 +350,5 @@
     return { findings: findings, slots: slots, silences: silenceList, ran: ran, options: opt };
   }
 
-  VG.rules = { run: run, DEFAULTS: DEFAULTS, fmt: fmt, fmt1: fmt1, BASIS: BASIS };
+  VG.rules = { run: run, DEFAULTS: DEFAULTS, fmt: fmt, fmt1: fmt1, BASIS: BASIS, recall: recall, heardIn: heardIn };
 })(window.VG = window.VG || {});

@@ -153,8 +153,12 @@ h1:focus, h2:focus { outline: none; box-shadow: none; }
 .step-name { font-weight: 600; }
 .step-state { font-size: var(--step--1); color: var(--ink-soft); }
 .progress-steps li.active .step-state { color: var(--blue); font-weight: 600; }
-.ocr-progress { flex-basis: 100%; display: flex; align-items: center; gap: 0.75rem; font-size: var(--step--1); color: var(--ink-soft); }
-.ocr-progress progress { flex: 1; height: 0.75rem; accent-color: var(--blue); }
+.ocr-progress, .asr-progress { flex-basis: 100%; display: flex; align-items: center; gap: 0.75rem; font-size: var(--step--1); color: var(--ink-soft); }
+.ocr-progress progress, .asr-progress progress { flex: 1; height: 0.75rem; accent-color: var(--blue); }
+.setting-ai { flex-wrap: wrap; }
+.setting-ai .hint { flex-basis: 100%; padding-left: 1.9rem; }
+.tag-ai { background: #E9E3FF; color: #3B2A8C; font-weight: 700; }
+.heard { margin: 0; padding: 0.5rem 0.75rem; background: #F4F1FF; border-left: 3px solid #6B5BD2; border-radius: 0 4px 4px 0; }
 
 /* Results */
 .results-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; }

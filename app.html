@@ -111,7 +111,12 @@
             </div>
             <div class="setting setting-check">
               <input type="checkbox" id="opt-ocrOn">
-              <label for="opt-ocrOn">화면 글자 해설 점검 (시간이 가장 오래 걸립니다)</label>
+              <label for="opt-ocrOn">화면 글자 해설 점검 (시간이 오래 걸립니다)</label>
+            </div>
+            <div class="setting setting-check setting-ai">
+              <input type="checkbox" id="opt-asrOn" aria-describedby="hint-asr">
+              <label for="opt-asrOn">AI 음성 인식으로 자막 내용 확인 <span class="tag tag-ai">실험 기능</span></label>
+              <p class="hint" id="hint-asr">AI가 영상 속 말을 받아 적어, 빠진 자막의 초안을 제안하고 말과 다른 자막을 찾습니다. 소리는 이 컴퓨터 밖으로 나가지 않으며, 처음 한 번 AI 모델(약 80MB)을 내려받습니다.</p>
             </div>
           </div>
           <button type="button" class="link-btn" id="reset-options">기본값으로 되돌리기</button>
@@ -136,6 +141,12 @@
       <ol class="progress-steps" id="progress-steps">
         <li data-step="subs"><span class="step-name">자막 파일 읽기</span> <span class="step-state">대기</span></li>
         <li data-step="audio"><span class="step-name">말소리 구간 찾기</span> <span class="step-state">대기</span></li>
+        <li data-step="asr"><span class="step-name">AI 음성 인식 (실험)</span> <span class="step-state">대기</span>
+          <div class="asr-progress" hidden>
+            <progress id="asr-bar" max="100" value="0" aria-label="AI 음성 인식 진행률"></progress>
+            <span id="asr-detail"></span>
+          </div>
+        </li>
         <li data-step="ocr"><span class="step-name">화면 글자 읽기</span> <span class="step-state">대기</span>
           <div class="ocr-progress" hidden>
             <progress id="ocr-bar" max="100" value="0" aria-label="화면 글자 읽기 진행률"></progress>
@@ -268,6 +279,7 @@
 <script src="js/audio.js" defer></script>
 <script src="js/entities.js" defer></script>
 <script src="js/ocr.js" defer></script>
+<script src="js/asr.js" defer></script>
 <script src="js/rules.js" defer></script>
 <script src="js/report.js" defer></script>
 <script src="js/app.js" defer></script>

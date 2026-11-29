@@ -29,7 +29,7 @@
   }
 
   var RULE_NAMES = {
-    C1: '자막이 빠진 구간', C4: '자막 싱크', C5: '읽기 속도', A1: '화면 글자 해설', A3: '해설 넣을 자리'
+    C1: '자막이 빠진 구간', C4: '자막 싱크', C5: '읽기 속도', C6: '자막 내용 확인(AI)', A1: '화면 글자 해설', A3: '해설 넣을 자리'
   };
 
   function render(state) {
@@ -44,7 +44,8 @@
       return '<tr>' +
         '<td>' + f.no + '</td>' +
         '<th scope="row" class="time">' + range(f) + '</th>' +
-        '<td class="r-item">' + TRACK[f.track] + ' · ' + esc(f.type) + '<br><span class="sev ' + VG.app.sevClass(f.severity) + '">' + f.severity + '</span></td>' +
+        '<td class="r-item">' + TRACK[f.track] + ' · ' + esc(f.type) + '<br><span class="sev ' + VG.app.sevClass(f.severity) + '">' + f.severity + '</span>' +
+          (f.ai ? ' <span class="tag tag-ai">AI</span>' : '') + '</td>' +
         '<td>' + esc(f.what) + '</td>' +
         '<td>' + esc(f.fix) + '</td>' +
         '<td>' + esc(f.basis) + '</td>' +
@@ -88,6 +89,7 @@
         '<li>읽기 속도: 초당 ' + o.cpsMax + '자(공백 제외) 초과, 또는 표시 시간 ' + o.minDur + '초 미만</li>' +
         '<li>화면 글자 해설: ' + o.ocrInterval + '초 간격으로 화면 글자를 읽어 전화번호·날짜·시간·웹 주소·이메일·금액이 자막과 화면해설 대본에 있는지 확인</li>' +
         '<li>해설 넣을 자리: 대사와 해설이 없는 시간이 ' + o.silenceMin + '초 이상일 때</li>' +
+        (r.ran.indexOf('C6') !== -1 ? '<li>자막 내용 확인(AI, 실험): 브라우저 안에서 실행한 AI 음성 인식(Whisper)이 받아 적은 말과 자막의 일치 비율이 ' + Math.round(o.asrMatchMin * 100) + '% 미만일 때. AI 결과는 사람이 확인해야 합니다.</li>' : '') +
         (notRun.length ? '<li>이번에 점검하지 못한 항목: ' + notRun.map(function (c) { return RULE_NAMES[c]; }).join(', ') + '</li>' : '') +
       '</ul>' +
       '<p class="disclaimer">이 결과는 자동 분석으로 만든 수정·보완 참고 자료이며 웹 접근성 인증 심사를 대신하지 않습니다. "확인 필요" 항목은 사람이 직접 보고 판단해 주세요. 영상 빈틈 찾기는 영상을 서버로 전송하지 않고 브라우저 안에서만 분석합니다.</p>';

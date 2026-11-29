@@ -19,5 +19,7 @@
 |---|---|---|
 | [Tesseract.js](https://github.com/naptha/tesseract.js) 5.1.1 | 화면 글자 인식 (jsDelivr에서 불러옴) | Apache-2.0 |
 | [IBM Plex Sans KR](https://github.com/IBM/plex) | 글꼴 (Google Fonts에서 불러옴) | SIL Open Font License 1.1 |
+| [Transformers.js](https://github.com/huggingface/transformers.js) 3.0.2 | AI 음성 인식 실행 (실험 기능, jsDelivr에서 불러옴) | Apache-2.0 |
+| [Whisper base](https://huggingface.co/onnx-community/whisper-base) (OpenAI) | AI 음성 인식 모델 (실험 기능, Hugging Face에서 내려받음) | MIT |
 
 - 예시 영상(`sample/`)의 대사 음성은 Windows 기본 한국어 음성(Microsoft Heami)으로 합성했고, 화면은 직접 그렸습니다. 영상 속 "행복시청"과 연락처는 실제가 아닌 예시입니다.
