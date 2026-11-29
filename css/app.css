@@ -318,5 +318,9 @@ h1:focus, h2:focus { outline: none; box-shadow: none; }
   .table-scroll { overflow: visible; }
   .report table { min-width: 0; font-size: 9pt; }
   .report tr { break-inside: avoid; }
-  .sev-필수 { border: 1px solid #000; }
+  /* 인쇄에서는 배경색이 빠지므로 글자색과 테두리 모양으로 심각도를 구분합니다. */
+  .sev { background: #fff !important; color: #000 !important; }
+  .sev-필수 { border: 2px solid #000; font-weight: 700; }
+  .sev-권장 { border: 1px solid #000; font-weight: 500; }
+  .sev-확인 { border: 1px dashed #000; font-weight: 500; }
 }

@@ -155,7 +155,7 @@
     var f = state.files;
     if (!f.video) errors.push({ kind: 'video', msg: '영상 파일을 선택해 주세요.' });
     else if (!/^video\//.test(f.video.type) && ['mp4', 'webm', 'mov', 'm4v'].indexOf(ext(f.video.name)) === -1) {
-      errors.push({ kind: 'video', msg: '영상 파일은 MP4 또는 WebM 형식이어야 합니다. 선택한 파일: ' + f.video.name });
+      errors.push({ kind: 'video', msg: '영상 파일은 MP4, WebM 또는 MOV 형식이어야 합니다. 선택한 파일: ' + f.video.name });
     }
     if (!f.subs) errors.push({ kind: 'subs', msg: '자막 파일(SRT 또는 VTT)을 선택해 주세요.' });
     else if (['srt', 'vtt'].indexOf(ext(f.subs.name)) === -1) {
