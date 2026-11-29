@@ -93,7 +93,8 @@
     re = /(?<![\d,])(\d{1,3}(?:,\d{3})+|\d+)\s*(만\s*)?원/g;
     while ((m = re.exec(noPhone))) {
       var v = parseInt(digits(m[1]), 10) * (m[2] ? 10000 : 1);
-      if (v > 0) add(map, 'money', String(v), m[0]);
+      // 화면 글자에서 1,000원 미만 금액은 대부분 글자 인식 잡음입니다("200만 원"→"201 원").
+      if (v > 0 && (spoken || v >= 1000)) add(map, 'money', String(v), m[0]);
     }
     return map;
   }
@@ -113,6 +114,48 @@
     return { map: map, digitRuns: digitRuns, lower: lower };
   }
 
+  /** 금액을 "200만" / "1500" 같은 짧은 글자로 (글자 인식 오류 비교용) */
+  function moneyForm(key) {
+    var v = parseInt(key, 10);
+    return v % 10000 === 0 ? (v / 10000) + '만' : String(v);
+  }
+
+  function editDistance(a, b) {
+    var prev = [], cur, i, j;
+    for (j = 0; j <= b.length; j++) prev[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      cur = [i];
+      for (j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
+      }
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+
+  /**
+   * 화면 글자 인식은 숫자를 자주 틀리게 읽습니다(150만→750만, 4000만→074000만).
+   * 자막·대본에 같은 자릿수에서 한 글자만 다르거나, 앞에 잡음 글자가 붙은 꼴의 금액이 있으면 그 금액 글자를 돌려줍니다.
+   * 진짜 다른 금액(2000만과 4000만)일 수도 있으므로, 이 경우는 빈틈에서 빼지 않고 "확인 필요"로 낮춥니다.
+   * 단위가 다르거나(2,000원과 200만 원) 자릿수가 다르면(20만과 200만) 다른 금액으로 봅니다.
+   */
+  function nearMoney(entity, corpus) {
+    if (entity.kind !== 'money') return null;
+    var f = moneyForm(entity.key);
+    var hit = null;
+    Object.keys(corpus.map).some(function (id) {
+      var e = corpus.map[id];
+      if (e.kind !== 'money') return false;
+      var g = moneyForm(e.key);
+      if ((f.slice(-1) === '만') !== (g.slice(-1) === '만')) return false;
+      var near = (f.length === g.length && editDistance(f, g) <= 1) ||
+        (f.length > g.length && f.length - g.length <= 2 && f.slice(-g.length) === g);
+      if (near) hit = e.label;
+      return near;
+    });
+    return hit;
+  }
+
   function isMentioned(entity, corpus) {
     if (corpus.map[entity.id]) return true;
     if (entity.kind === 'phone') {
@@ -124,5 +167,5 @@
     return false;
   }
 
-  VG.entities = { extract: extract, buildCorpus: buildCorpus, isMentioned: isMentioned, KIND: KIND };
+  VG.entities = { extract: extract, buildCorpus: buildCorpus, isMentioned: isMentioned, nearMoney: nearMoney, KIND: KIND };
 })(window.VG = window.VG || {});

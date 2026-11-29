@@ -241,9 +241,17 @@
     cues.forEach(function (c) {
       if (SOUND_CUE.test(c.text) || normKo(c.text).length < 4) return;
       var heard = heardIn(asr, c.start - 1.5, c.end + 1.5);
-      if (!normKo(heard)) return; // 들린 말이 없으면 판단하지 않음
+      if (normKo(heard).length < 4) return; // 들린 말이 없거나 너무 짧으면 판단하지 않음
       var r = recall(c.text, heard);
       if (r >= opt.asrMatchMin) return;
+      // 반대 방향도 확인: 들린 말이 그 받아 적기 묶음이 걸친 시간(앞뒤 1초 여유)의 자막에 이미 있으면,
+      // 자막이 틀린 것이 아니라 AI가 문장을 건너뛰었거나 시간을 잘못 붙인 것이므로 빈틈으로 보지 않습니다.
+      var used = asr.filter(function (h) { return h.start < c.end + 1.5 && h.end > c.start - 1.5; });
+      var spanA = Math.min.apply(null, used.map(function (h) { return h.start; }).concat([c.start - 3]));
+      var spanB = Math.max.apply(null, used.map(function (h) { return h.end; }).concat([c.end + 3]));
+      var nearCaps = cues.filter(function (o) { return o.start < spanB + 1 && o.end > spanA - 1; })
+        .map(function (o) { return o.text; }).join(' ');
+      if (recall(heard, nearCaps) >= 0.6) return;
       out.push(finding({
         rule: 'C6', track: 'caption', start: c.start, end: c.end, ai: true,
         severity: '확인 필요', type: '자막 내용 불일치 의심 (AI)',
@@ -262,7 +270,15 @@
     findings.forEach(function (f) {
       if (f.rule !== 'C1') return;
       var heard = heardIn(asr, f.start - 0.3, f.end + 0.3);
-      if (!normKo(heard)) return;
+      if (!normKo(heard)) {
+        // 소리는 있는데 AI가 말을 하나도 못 들었다면 음악·효과음(로고 소리, 배경음)일 가능성이 큽니다.
+        f.ai = true;
+        f.severity = '확인 필요';
+        f.type = '자막 누락 의심 (말소리 아닐 수 있음)';
+        f.what += ' AI 음성 인식이 이 구간에서 말을 듣지 못했습니다. 음악이나 효과음일 수 있습니다.';
+        f.fix = '들어 보고 말소리라면 자막을 추가하고, 음악·효과음이라면 ♬음악♬, ♪효과음♪처럼 소리 정보를 넣거나 예외 처리하세요.';
+        return;
+      }
       f.heard = heard;
       f.ai = true;
       f.what += ' AI가 들은 말: "' + heard + '"';
@@ -286,7 +302,7 @@
       Object.keys(f.entities).forEach(function (id) {
         var e = f.entities[id];
         if (VG.entities.isMentioned(e, corpus)) return;
-        if (!byId[id]) byId[id] = { entity: e, hits: [] };
+        if (!byId[id]) byId[id] = { entity: e, hits: [], near: VG.entities.nearMoney(e, corpus) };
         byId[id].hits.push(f);
       });
     });
@@ -299,7 +315,7 @@
         if (cur && f.t - cur.lastT <= interval * 1.6) {
           cur.lastT = f.t; cur.frames.push(f);
         } else {
-          cur = { entity: item.entity, start: f.t, lastT: f.t, frames: [f] };
+          cur = { entity: item.entity, near: item.near, start: f.t, lastT: f.t, frames: [f] };
           ranges.push(cur);
         }
       });
@@ -341,12 +357,18 @@
       if (nearAd) fix = fmt(nearAd.start) + ' 화면해설("' + nearAd.text + '")에 이 정보를 넣어 읽어 주세요.';
       else if (slot) fix = '가까운 빈 시간(' + fmt(slot.start) + '–' + fmt(slot.end) + ', ' + sec(slot.end - slot.start) + ')에 화면해설로 읽어 주거나, 대사에 이 정보를 넣으세요.';
       else fix = '대사나 화면해설로 이 정보를 읽어 주세요.';
+      // 모든 정보가 "자막에 비슷한 금액이 있음"이면 글자 인식 오류일 가능성이 커서 확인 필요로 낮춥니다.
+      var nears = g.items.filter(function (r) { return r.near; });
+      var allNear = nears.length === g.items.length;
+      var nearNote = nears.length
+        ? ' 자막에 비슷한 금액(' + nears.map(function (r) { return r.near; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(', ') + ')이 있어, 화면 숫자를 잘못 읽었을 수 있습니다.'
+        : '';
       return finding({
         rule: 'A1', track: 'ad', start: g.start, end: g.end,
-        severity: conf < 60 ? '확인 필요' : '필수',
+        severity: conf < 60 || allNear ? '확인 필요' : '필수',
         type: '화면 글자 해설 누락 (' + kindOrder.join(', ') + ')',
         what: fmt(g.start) + ' 화면에 나온 정보가 자막과 화면해설 어디에도 없습니다: ' + info + '.' +
-          (conf < 60 ? ' 글자 인식 결과가 불확실하니 화면을 직접 확인하세요.' : ''),
+          nearNote + (conf < 60 ? ' 글자 인식 결과가 불확실하니 화면을 직접 확인하세요.' : ''),
         fix: fix,
         basis: BASIS.ad,
         evidence: best ? { img: best.thumb, text: best.text, t: best.t } : null
